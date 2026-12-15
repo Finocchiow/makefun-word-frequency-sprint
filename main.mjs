@@ -9,33 +9,34 @@ function solve(buf) {
   let offs = new Int32Array(cap);
   let lens = new Int32Array(cap);
   let counts = new Int32Array(cap);
+  let hashes = new Int32Array(cap);
   let distinct = 0;
+  const isWord = new Uint8Array(256);
+  for (let c = 97; c <= 122; c++) isWord[c] = 1;
+  for (let c = 65; c <= 90; c++) isWord[c] = 1;
 
   function grow() {
-    const oldTable = table, oldOffs = offs, oldLens = lens, oldCounts = counts;
+    const oldTable = table, oldOffs = offs, oldLens = lens, oldCounts = counts, oldHashes = hashes;
     cap <<= 1; mask = cap - 1;
     table = new Int32Array(cap).fill(-1);
-    offs = new Int32Array(cap); lens = new Int32Array(cap); counts = new Int32Array(cap);
+    offs = new Int32Array(cap); lens = new Int32Array(cap); counts = new Int32Array(cap); hashes = new Int32Array(cap);
     let idx = 0;
     for (let s = 0; s < oldTable.length; s++) {
       const e = oldTable[s];
       if (e < 0) continue;
-      const o = oldOffs[e], l = oldLens[e];
-      let h = 2166136261 ^ l;
-      for (let i = o; i < o + l; i++) h = Math.imul(h ^ buf[i], 16777619);
-      let slot = h & mask;
+      let slot = oldHashes[e] & mask;
       while (table[slot] >= 0) slot = (slot + 1) & mask;
-      table[slot] = idx; offs[idx] = o; lens[idx] = l; counts[idx] = oldCounts[e]; idx++;
+      table[slot] = idx; offs[idx] = oldOffs[e]; lens[idx] = oldLens[e]; counts[idx] = oldCounts[e]; hashes[idx] = oldHashes[e]; idx++;
     }
   }
 
   let i = 0;
   while (i < n) {
-    while (i < n && buf[i] <= 32) i++;
+    while (i < n && !isWord[buf[i]]) i++;
     if (i >= n) break;
     const start = i;
     let h = 2166136261;
-    while (i < n && buf[i] > 32) { h = Math.imul(h ^ buf[i], 16777619); i++; }
+    while (i < n && isWord[buf[i]]) { h = Math.imul(h ^ buf[i], 16777619); i++; }
     const len = i - start;
     h ^= len;
     let slot = h & mask;
@@ -43,10 +44,10 @@ function solve(buf) {
       const e = table[slot];
       if (e < 0) {
         if (distinct * 10 >= cap * 7) { grow(); slot = h & mask; continue; }
-        table[slot] = distinct; offs[distinct] = start; lens[distinct] = len; counts[distinct] = 1; distinct++;
+        table[slot] = distinct; offs[distinct] = start; lens[distinct] = len; counts[distinct] = 1; hashes[distinct] = h; distinct++;
         break;
       }
-      if (lens[e] === len) {
+      if (hashes[e] === h && lens[e] === len) {
         const o = offs[e];
         let same = true;
         for (let j = 0; j < len; j++) if (buf[o + j] !== buf[start + j]) { same = false; break; }
